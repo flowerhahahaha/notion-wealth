@@ -412,6 +412,14 @@
                 font-size: 22px;
             }
         }
+        /* 失败消费卡片 - 醒目红色边框 */
+       .stat-card-fail {
+            border: 2px solid #d1453b;
+            background: #fff5f5;
+            }
+        .stat-card-fail .stat-value {
+            color: #d1453b;
+            }
     </style>
 </head>
 <body>
@@ -468,6 +476,12 @@
                 <div class="stat-value positive" id="monthBalance">--</div>
                 <div class="stat-sub">可支出 - 实际支出</div>
             </div>
+            <!-- 在现有的5个卡片之后，添加第6个 -->
+            <div class="stat-card stat-card-fail">
+                <div class="stat-label">❌ 失败消费统计</div>
+                <div class="stat-value negative" id="failTotal">--</div>
+                <div class="stat-sub" id="failDetail">补救: -- &nbsp;|&nbsp; 自担: --</div>
+            </div>
         </div>
 
         <div class="charts-row">
@@ -523,8 +537,8 @@
                         <input type="number" id="formAmount" placeholder="0.00" step="0.01" required />
                     </div>
                     <div class="form-group">
-                        <label>收支类型 <span class="required">*</span></label>
-                        <select id="formType" required>
+                        <label>收支类型 <span class="required"></span></label>
+                        <select id="formType" >
                             <option value="">请选择</option>
                             <option value="收入">收入</option>
                             <option value="支出">支出</option>
@@ -720,8 +734,8 @@
                 note: formNote.value || '',
             };
 
-            if (!data.date || !data.amount || !data.type) {
-                alert('请填写日期、金额和收支类型');
+            if (!data.date || !data.amount) {
+                alert('请填写日期、金额');
                 return;
             }
             if (isNaN(data.amount) || data.amount <= 0) {
@@ -804,6 +818,31 @@
             html += `<div style="margin-top:16px;padding-top:12px;border-top:2px solid #ddd;text-align:right;font-size:16px;font-weight:bold;">合计总资产：¥${total.toFixed(2)}</div>`;
             wrap.innerHTML = html;
         }
+        // ====================== 失败消费统计函数（统计全部记录） ======================
+        function calcFailStats(records) {
+            const result = {
+            total: 0,
+            remedy: 0,
+            selfBear: 0,
+            count: 0,
+        };
+
+            if (!records || records.length === 0) return result;
+
+            for (const r of records) {
+                if (r.category === '失败消费') {
+                    result.total += r.amount;
+                    result.count += 1;
+                    if (r.subcategory === '补救') {
+                        result.remedy += r.amount;
+                    } else if (r.subcategory === '自担') {
+                    result.selfBear += r.amount;
+                    }
+                }
+            }
+
+            return result;
+        }
 
         function processRecords(records, year, month) {
             const monthRecords = records.filter(r => {
@@ -843,6 +882,12 @@
 
             const monthAvailable = monthIncome - MONTHLY_SAVING_GOAL - monthIncome * FIXED_RATE;
             const monthBalance = monthAvailable - monthExpense;
+
+            // 在 processRecords 中调用 失败消费
+            const failStats = calcFailStats(records);
+            console.log('失败消费总额:', failStats.total);
+            console.log('补救总额:', failStats.remedy);
+            console.log('自担总额:', failStats.selfBear);
 
             return {
                 totalAssets,
