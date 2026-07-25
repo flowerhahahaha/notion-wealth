@@ -899,7 +899,10 @@
                 categoryExpense,
                 subcategoryIncome,
                 subcategoryExpense,
-                recordCount: monthRecords.length
+                recordCount: monthRecords.length,
+                failTotal: failStats.total,      
+                failRemedy: failStats.remedy,   
+                failSelfBear: failStats.selfBear
             };
         }
 
@@ -966,6 +969,9 @@
             const el = document.getElementById('monthBalance');
             el.textContent = '¥' + s.monthBalance.toFixed(0);
             el.className = 'stat-value ' + (s.monthBalance >= 0 ? 'positive' : 'negative');
+            document.getElementById('failTotal').textContent = '¥' + (s.failTotal || 0).toFixed(0);
+            document.getElementById('failDetail').innerHTML =
+                '补救: ¥' + (s.failRemedy || 0).toFixed(0) + ' &nbsp;|&nbsp; 自担: ¥' + (s.failSelfBear || 0).toFixed(0);
         }
 
         let pieCategoryChart, pieSubcategoryChart, trendChart;
