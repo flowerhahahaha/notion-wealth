@@ -477,8 +477,8 @@ body{background:#d7e8e4 url("data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAikAA
 .charts-row .chart-box:has(#chartTrend){background:rgba(227,242,246,.77);border-color:rgba(127,165,174,.57)}
 .spend-switch button{background:rgba(247,253,249,.68)}
 </style><style data-finance-olive-gold>
-.header h1,.budget-number{color:var(--chosen-gold,#174c49)}
-.money-panel h2,.chart-title,.modal-header h2,.spend-line strong,.stat-value.neutral,.stat-value.positive,.budget-totals strong{color:var(--chosen-gold,#24564f)}
+.header h1,.budget-number{color:#174c49}
+.money-panel h2,.chart-title,.modal-header h2,.spend-line strong,.stat-value.neutral,.stat-value.positive,.budget-totals strong{color:#24564f}
 .stat-card:first-child .stat-value.neutral{color:#f3fbf8}
 .ledger-icon.warm,.ledger-empty span{color:#24564f}
 </style><style data-finance-water-meters>
@@ -511,13 +511,7 @@ body{background:#d7e8e4 url("data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAikAA
             <div class="header-actions">
                 <button class="btn btn-primary" id="addBtn">＋ 记一笔</button>
                 <button class="btn btn-warning" id="showAccountBtn"><span class="ledger-icon " aria-hidden="true">▣</span>账户余额</button>
-                <button class="btn btn-success" id="refreshBtn"><span class="ledger-icon " aria-hidden="true">↻</span>刷新</button><details class="ledger-palette" id="ledgerPalette">
-<summary class="btn btn-outline">字体调色盘</summary>
-<div class="ledger-palette-panel">
-<label for="ledgerHex">字体色号</label>
-<div class="ledger-palette-row"><input type="color" id="ledgerColor" value="#174c49" aria-label="自选字体颜色"><input type="text" id="ledgerHex" value="#174C49" maxlength="7" spellcheck="false"><button type="button" class="btn btn-outline" id="ledgerReset">重置</button></div>
-<div class="ledger-swatches" id="ledgerSwatches"></div>
-</div></details>
+                <button class="btn btn-success" id="refreshBtn"><span class="ledger-icon " aria-hidden="true">↻</span>刷新</button>
                 <div class="status-badge" id="statusBadge">
                     <span class="dot loading" id="statusDot"></span>
                     <span id="statusText">加载中...</span>
@@ -859,9 +853,8 @@ body{background:#d7e8e4 url("data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAikAA
             }
             try {
                 const response = await fetch(API_URL + '?mode=options', { cache: 'no-store' });
-                const result = await response.json();
+                const result = await readApiResponse(response);
                 if (request !== optionRequest) return;
-                if (!response.ok || !result.success) throw new Error(result.error || '读取选项失败');
                 if (!Object.keys(entrySelects).every(key => Array.isArray(result.options?.[key]))) {
                     throw new Error('当前接口未返回 Notion 选项，请确认已部署新版 api/notion.js。');
                 }
@@ -880,11 +873,17 @@ body{background:#d7e8e4 url("data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAikAA
             }
         }
 
+        async function readApiResponse(response) {
+            const data = await response.json().catch(() => null);
+            if (!response.ok || !data?.success) {
+                throw new Error(data?.error || (data ? '接口请求失败（HTTP '+response.status+'）' : '接口未返回 JSON（HTTP '+response.status+'），请检查 /api/notion 的 Vercel 路由。'));
+            }
+            return data;
+        }
+
         async function fetchData() {
-            const res = await fetch(API_URL);
-            if (!res.ok) throw new Error('请求失败 (' + res.status + ')');
-            const result = await res.json();
-            if (!result.success) throw new Error(result.error || '未知错误');
+            const res = await fetch(API_URL, { cache: 'no-store' });
+            const result = await readApiResponse(res);
             return result.data || [];
         }
 
@@ -1328,39 +1327,7 @@ body{background:#d7e8e4 url("data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAikAA
         syncMonthPicker();
         loadData();
     </script>
-<script>(() => {
- const panel=document.getElementById('ledgerPalette');
- const picker=document.getElementById('ledgerColor'),hex=document.getElementById('ledgerHex');
- const swatches=document.getElementById('ledgerSwatches');
- const valid=value=>/^#[0-9a-f]{6}$/i.test(value);
- function apply(value){
-   if(!valid(value))return;
-   document.documentElement.style.setProperty('--chosen-gold',value);
-   picker.value=value;
-   hex.value=value.toUpperCase();
-   swatches.querySelectorAll('button').forEach(button=>button.setAttribute('aria-pressed',String(button.dataset.color===value.toLowerCase())));
- }
- for(const color of ['#174c49','#24564f','#23566c','#355b46','#584767','#293842']){
-   const button=document.createElement('button');
-   button.type='button';
-   button.dataset.color=color;
-   button.setAttribute('aria-label',color);
-   button.setAttribute('aria-pressed','false');
-   button.title=color;
-   button.style.backgroundColor=color;
-   button.addEventListener('click',()=>apply(color));
-   swatches.append(button);
- }
- picker.addEventListener('input',()=>apply(picker.value));
- hex.addEventListener('input',()=>apply(hex.value.trim()));
- hex.addEventListener('blur',()=>{hex.value=picker.value.toUpperCase()});
- document.getElementById('ledgerReset').addEventListener('click',()=>{
-   document.documentElement.style.removeProperty('--chosen-gold');
-   picker.value='#174c49';hex.value='#174C49';
-   swatches.querySelectorAll('button').forEach(button=>button.setAttribute('aria-pressed','false'));
- });
- panel.addEventListener('keydown',event=>{if(event.key==='Escape'){panel.open=false;panel.querySelector('summary').focus();}});
-})();</script><script>
+<script>
 (() => {
     const fields={formType:'收支类型',formCategory:'大类',formSubcategory:'小类',formAccount:'账户'};
     const closers=[];
