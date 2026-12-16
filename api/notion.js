@@ -26,7 +26,6 @@ module.exports = async function handler(req, res) {
     return data;
   }
 
-  try {
   async function readOptions() {
     const database = await notion(databasePath);
     const options = {};
@@ -40,7 +39,6 @@ module.exports = async function handler(req, res) {
 
   try {
     if (req.method === 'GET' && req.query?.mode === 'options') {
-      return res.status(200).json({ success: true, options });
       return res.status(200).json({ success: true, options: await readOptions() });
     }
     if (req.method === 'GET') {
@@ -62,7 +60,6 @@ module.exports = async function handler(req, res) {
         }
         cursor = result.has_more ? result.next_cursor : undefined;
       } while (cursor);
-      return res.status(200).json({ success: true, data: records, options, total: records.length, filtered: records.length });
       return res.status(200).json({ success: true, data: records, total: records.length, filtered: records.length });
     }
 
@@ -88,5 +85,4 @@ module.exports = async function handler(req, res) {
   } catch (error) {
     return res.status(502).json({ success: false, error: error.message });
   }
-};
 };
