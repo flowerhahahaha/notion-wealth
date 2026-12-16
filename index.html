@@ -486,7 +486,21 @@ body{background:#d7e8e4 url("data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAikAA
 .budget-scale span{background:linear-gradient(90deg,#58a88b,#6daecb 58%,#f2d27b);border-radius:inherit}
 .spend-meter{background:rgba(98,153,158,.18)}
 .spend-meter span{background:linear-gradient(90deg,#68a894,#79abc2)}
-</style></head>
+</style><style>
+.entry-choice{position:relative;min-width:0}.entry-choice select[hidden]{display:none}
+.entry-choice-trigger{width:100%;display:flex;align-items:center;justify-content:space-between;gap:8px;padding:10px 12px;border:1px solid #b5d2cb;border-radius:10px;background:#f2faf7;color:#174c49;font:inherit;text-align:left;cursor:pointer}
+.entry-choice-trigger[aria-expanded=true]{border-color:#548980;outline:2px solid #d5ede6}
+.entry-choice-trigger:disabled{cursor:default;color:#526c66}
+.entry-choice-pop{position:absolute;z-index:10;top:calc(100% + 5px);left:0;right:0;max-height:196px;overflow:auto;padding:4px;border:1px solid #bfdad2;border-radius:10px;background:#fbfffc;box-shadow:0 8px 20px #164d4629}
+.entry-choice-pop button{display:block;width:100%;border:0;padding:8px 10px;border-radius:6px;background:transparent;color:#234e48;text-align:left;font:inherit;cursor:pointer;overflow-wrap:anywhere}
+.entry-choice-pop{max-height:240px}
+.entry-choice-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(75px,100%),1fr));gap:5px;padding:3px}
+.entry-choice-grid button{background:#f0f8f4;border:1px solid #e1eee8;text-align:center;padding:6px 4px}
+.entry-choice-search{display:block;width:calc(100% - 6px);margin:3px;padding:6px;border:1px solid #bfdad2;border-radius:6px;background:white;color:#234e48;font:inherit}
+.entry-choice-empty{margin:4px 6px;color:#526c66;font-size:.83em}
+.entry-choice-pop button:hover,.entry-choice-pop button:focus-visible{background:#e5f3ec}.entry-choice-pop button[aria-pressed=true]{background:#d6ede3;font-weight:650}
+</style>
+<style>.entry-choice-grid button[hidden],.entry-choice-empty[hidden]{display:none}</style></head>
 <body>
     <div class="container">
         <div class="header">
@@ -646,6 +660,7 @@ body{background:#d7e8e4 url("data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAikAA
                         <input type="text" id="formNote" placeholder="可选" />
                     </div>
                 </div>
+                <p id="entryOptionStatus" role="status"></p>
                 <div class="modal-footer">
                     <button type="button" class="btn btn-outline" id="modalCancel">取消</button>
                     <button type="submit" class="btn btn-primary" id="formSubmit">保存</button>
@@ -754,6 +769,7 @@ body{background:#d7e8e4 url("data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAikAA
             formAccount.value = '';
             formNote.value = '';
             modalOverlay.classList.add('active');
+            loadEntryOptions();
         });
 
         // 账户弹窗事件
@@ -775,6 +791,7 @@ body{background:#d7e8e4 url("data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAikAA
 
         entryForm.addEventListener('submit', async (e) => {
             e.preventDefault();
+            if (!entryOptionsReady) return;
 
             const data = {
                 date: formDate.value,
@@ -826,18 +843,48 @@ body{background:#d7e8e4 url("data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAikAA
             }
         });
 
+        const entrySelects = { type: formType, category: formCategory, subcategory: formSubcategory, account: formAccount };
+        let optionRequest = 0;
+        let entryOptionsReady = false;
+        async function loadEntryOptions() {
+            const request = ++optionRequest;
+            const status = document.getElementById('entryOptionStatus');
+            const save = document.getElementById('formSubmit');
+            entryOptionsReady = false;
+            save.disabled = true;
+            status.textContent = '正在从 Notion 读取选项…';
+            for (const select of Object.values(entrySelects)) {
+                select.disabled = true;
+                select.replaceChildren(new Option('加载选项中…', ''));
+            }
+            try {
+                const response = await fetch(API_URL + '?mode=options', { cache: 'no-store' });
+                const result = await response.json();
+                if (request !== optionRequest) return;
+                if (!response.ok || !result.success) throw new Error(result.error || '读取选项失败');
+                if (!Object.keys(entrySelects).every(key => Array.isArray(result.options?.[key]))) {
+                    throw new Error('当前接口未返回 Notion 选项，请确认已部署新版 api/notion.js。');
+                }
+                for (const [key, select] of Object.entries(entrySelects)) {
+                    const choices = result.options[key];
+                    select.replaceChildren(new Option(choices.length ? '请选择' : 'Notion 暂无选项', ''), ...choices.map(name => new Option(name, name)));
+                    select.disabled = choices.length === 0;
+                }
+                entryOptionsReady = result.options.type.length > 0;
+                save.disabled = !entryOptionsReady;
+                status.textContent = entryOptionsReady ? '' : '请先在 Notion 的「收支类型」属性添加选项。';
+            } catch (error) {
+                if (request !== optionRequest) return;
+                for (const select of Object.values(entrySelects)) select.replaceChildren(new Option('选项读取失败', ''));
+                status.textContent = error.message;
+            }
+        }
+
         async function fetchData() {
             const res = await fetch(API_URL);
             if (!res.ok) throw new Error('请求失败 (' + res.status + ')');
             const result = await res.json();
             if (!result.success) throw new Error(result.error || '未知错误');
-            if (!result.options) throw new Error("请同时更新理财项目的 api/notion.js");
-            for (const [key, select] of Object.entries({ type: formType, category: formCategory, subcategory: formSubcategory, account: formAccount })) {
-                const current = select.value;
-                const choices = result.options[key] || [];
-                select.replaceChildren(new Option("请选择", ""), ...choices.map(name => new Option(name, name)));
-                if (choices.includes(current)) select.value = current;
-            }
             return result.data || [];
         }
 
@@ -1313,5 +1360,101 @@ body{background:#d7e8e4 url("data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAikAA
    swatches.querySelectorAll('button').forEach(button=>button.setAttribute('aria-pressed','false'));
  });
  panel.addEventListener('keydown',event=>{if(event.key==='Escape'){panel.open=false;panel.querySelector('summary').focus();}});
-})();</script></body>
+})();</script><script>
+(() => {
+    const fields={formType:'收支类型',formCategory:'大类',formSubcategory:'小类',formAccount:'账户'};
+    const closers=[];
+    for (const [id,name] of Object.entries(fields)) {
+        const select=document.getElementById(id);
+        const wrap=document.createElement('div');
+        const trigger=document.createElement('button');
+        const menu=document.createElement('div');
+        wrap.className='entry-choice';
+        trigger.type='button';
+        trigger.className='entry-choice-trigger';
+        trigger.setAttribute('aria-expanded','false');
+        trigger.setAttribute('aria-controls',id+'Choices');
+        menu.className='entry-choice-pop';
+        menu.id=id+'Choices';
+        menu.hidden=true;
+        const search=document.createElement('input');
+        search.type='search';
+        search.className='entry-choice-search';
+        search.placeholder='搜索'+name;
+        search.setAttribute('aria-label','搜索'+name);
+        const grid=document.createElement('div');
+        grid.className='entry-choice-grid';
+        const empty=document.createElement('p');
+        empty.className='entry-choice-empty';
+        empty.textContent='没有匹配的选项';
+        empty.hidden=true;
+        menu.append(search,grid,empty);
+        function filterOptions() {
+            const query=search.value.trim().toLocaleLowerCase();
+            let count=0;
+            for (const button of grid.children) {
+                button.hidden=!button.textContent.toLocaleLowerCase().includes(query);
+                if(!button.hidden)count++;
+            }
+            empty.hidden=count!==0;
+        }
+        search.addEventListener('input',filterOptions);
+        select.before(wrap);
+        wrap.append(select,trigger,menu);
+        select.hidden=true;
+        function close() {
+            menu.hidden=true;
+            trigger.setAttribute('aria-expanded','false');
+        }
+        closers.push(close);
+        function sync() {
+            const label=select.selectedOptions[0]?.textContent || '请选择';
+            trigger.replaceChildren(document.createTextNode(label));
+            const arrow=document.createElement('span');
+            arrow.setAttribute('aria-hidden','true');
+            arrow.textContent='⌄';
+            trigger.append(arrow);
+            trigger.setAttribute('aria-label',name+'，'+label);
+            trigger.disabled=select.disabled || select.options.length<2;
+            grid.replaceChildren();
+            for (const option of select.options) {
+                const button=document.createElement('button');
+                button.type='button';
+                button.textContent=option.textContent;
+                button.setAttribute('aria-pressed',String(option.selected));
+                button.addEventListener('click',()=>{
+                    select.value=option.value;
+                    select.dispatchEvent(new Event('change',{bubbles:true}));
+                    close();
+                    trigger.focus();
+                });
+                grid.append(button);
+            }
+            filterOptions();
+            if(trigger.disabled) close();
+        }
+        new MutationObserver(sync).observe(select,{childList:true,attributes:true,attributeFilter:['disabled']});
+        select.addEventListener('change',sync);
+        trigger.addEventListener('click',()=>{
+            const open=menu.hidden;
+            closers.forEach(closeMenu=>closeMenu());
+            if(open){
+                menu.hidden=false;
+                trigger.setAttribute('aria-expanded','true');
+                search.value="";
+                filterOptions();
+                search.focus();
+            }
+        });
+        wrap.addEventListener('focusout',event=>{if(!wrap.contains(event.relatedTarget))close()});
+        wrap.addEventListener('keydown',event=>{
+            if(event.key==='Escape'&&!menu.hidden){event.preventDefault();close();trigger.focus()}
+        });
+        sync();
+    }
+    document.addEventListener('pointerdown',event=>{
+        if(!event.target.closest('.entry-choice'))closers.forEach(close=>close());
+    });
+})();
+</script></body>
 </html>
