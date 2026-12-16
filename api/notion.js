@@ -27,6 +27,7 @@ module.exports = async function handler(req, res) {
   }
 
   try {
+  async function readOptions() {
     const database = await notion(databasePath);
     const options = {};
     for (const [key, name] of Object.entries(selectFields)) {
@@ -34,8 +35,13 @@ module.exports = async function handler(req, res) {
       if (property?.type !== 'select') throw new Error('请确认 Notion 的「' + name + '」是单选属性。');
       options[key] = property.select.options.map(option => option.name);
     }
+    return options;
+  }
+
+  try {
     if (req.method === 'GET' && req.query?.mode === 'options') {
       return res.status(200).json({ success: true, options });
+      return res.status(200).json({ success: true, options: await readOptions() });
     }
     if (req.method === 'GET') {
       const records = [];
@@ -57,6 +63,7 @@ module.exports = async function handler(req, res) {
         cursor = result.has_more ? result.next_cursor : undefined;
       } while (cursor);
       return res.status(200).json({ success: true, data: records, options, total: records.length, filtered: records.length });
+      return res.status(200).json({ success: true, data: records, total: records.length, filtered: records.length });
     }
 
     let body;
@@ -67,6 +74,7 @@ module.exports = async function handler(req, res) {
     if (!parsed || !Number.isFinite(+parsed) || parsed.toISOString().slice(0, 10) !== date || !Number.isFinite(Number(amount)) || Number(amount) <= 0 || !type) {
       return res.status(400).json({ success: false, error: '请填写有效的日期、金额和收支类型。' });
     }
+    const options = await readOptions();
     const properties = { Date: { title: [{ text: { content: date } }] }, 金额: { number: Number(amount) } };
     for (const [key, name] of Object.entries(selectFields)) {
       const value = body[key];
