@@ -67,9 +67,13 @@ module.exports = async function handler(req, res) {
     try { body = typeof req.body === 'string' ? JSON.parse(req.body) : req.body; }
     catch { return res.status(400).json({ success: false, error: '请求体格式错误' }); }
     const { date, amount, type, note } = body ?? {};
+    const { date, amount, type, note, account } = body ?? {};
     const parsed = typeof date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(date) ? new Date(date) : null;
     if (!parsed || !Number.isFinite(+parsed) || parsed.toISOString().slice(0, 10) !== date || !Number.isFinite(Number(amount)) || Number(amount) <= 0 || !type) {
       return res.status(400).json({ success: false, error: '请填写有效的日期、金额和收支类型。' });
+    }
+    if (typeof account !== "string" || !account.trim()) {
+      return res.status(400).json({ success: false, error: "请选择账户，账户为必填项。" });
     }
     const options = await readOptions();
     const properties = { Date: { title: [{ text: { content: date } }] }, 金额: { number: Number(amount) } };
@@ -85,4 +89,5 @@ module.exports = async function handler(req, res) {
   } catch (error) {
     return res.status(502).json({ success: false, error: error.message });
   }
+};
 };
