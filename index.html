@@ -646,7 +646,7 @@ body{background:#d7e8e4 url("data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAikAA
                 </div>
                 <div class="form-row">
                     <div class="form-group">
-                        <label>账户</label>
+                        <label>账户 <span class="required">*</span></label>
                         <select id="formAccount"><option value="">加载选项中…</option></select>
                     </div>
                     <div class="form-group">
@@ -708,6 +708,17 @@ body{background:#d7e8e4 url("data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAikAA
         // 判断记录是否为【失败消费 - 自担】
         function isSelfBearRecord(record){
             return record.category === '失败消费' && record.subcategory === '自担';
+        }
+
+        function accountAdjustment(record) {
+            const labels = [record.type, record.category, record.subcategory];
+            if (labels.includes('更改账户-收入')) return '收入';
+            if (labels.includes('更改账户-支出')) return '支出';
+            return null;
+        }
+
+        function balanceDirection(record) {
+            return accountAdjustment(record) || (isSelfBearRecord(record) ? null : record.type);
         }
 
         function pad2(n) { return String(n).padStart(2, '0'); }
@@ -797,6 +808,11 @@ body{background:#d7e8e4 url("data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAikAA
                 note: formNote.value || '',
             };
 
+            if (!data.account) {
+                alert("请选择账户");
+                formAccount.parentElement.querySelector(".entry-choice-trigger")?.focus();
+                return;
+            }
             if (!data.type) {
                 alert("请选择收支类型");
                 return;
@@ -863,9 +879,9 @@ body{background:#d7e8e4 url("data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAikAA
                     select.replaceChildren(new Option(choices.length ? '请选择' : 'Notion 暂无选项', ''), ...choices.map(name => new Option(name, name)));
                     select.disabled = choices.length === 0;
                 }
-                entryOptionsReady = result.options.type.length > 0;
+                entryOptionsReady = result.options.type.length > 0 && result.options.account.length > 0;
                 save.disabled = !entryOptionsReady;
-                status.textContent = entryOptionsReady ? '' : '请先在 Notion 的「收支类型」属性添加选项。';
+                status.textContent = entryOptionsReady ? '' : '请先在 Notion 的「收支类型」和「账户」属性设置选项。';
             } catch (error) {
                 if (request !== optionRequest) return;
                 for (const select of Object.values(entrySelects)) select.replaceChildren(new Option('选项读取失败', ''));
@@ -893,12 +909,13 @@ body{background:#d7e8e4 url("data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAikAA
             for(const r of records){
                 if(!r.account || !r.amount) continue;
                 // 自担记录不计入资金变动
-                if(isSelfBearRecord(r)) continue;
+                const direction = balanceDirection(r);
+                if (!direction) continue;
 
                 if(!accountMap[r.account]) accountMap[r.account] = 0;
-                if(r.type === '收入'){
+                if(direction === '收入'){
                     accountMap[r.account] += r.amount;
-                }else if(r.type === '支出'){
+                }else if(direction === '支出'){
                     accountMap[r.account] -= r.amount;
                 }
             }
@@ -939,6 +956,7 @@ body{background:#d7e8e4 url("data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAikAA
             if (!records || records.length === 0) return result;
 
             for (const r of records) {
+                if (accountAdjustment(r)) continue;
                 if (r.category === '失败消费') {
                     result.total += r.amount;
                     result.count += 1;
@@ -955,6 +973,7 @@ body{background:#d7e8e4 url("data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAikAA
 
         function processRecords(records, year, month) {
             const monthRecords = records.filter(r => {
+                if (accountAdjustment(r)) return false;
                 if (!r.date) return false;
                 const d = new Date(r.date);
                 return d.getFullYear() === year && (d.getMonth() + 1) === month;
@@ -963,9 +982,9 @@ body{background:#d7e8e4 url("data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAikAA
             // 总资产汇总（排除自担记录）
             let assetIncome = 0, assetExpense = 0;
             for (const r of records) {
-                if(isSelfBearRecord(r)) continue;
-                if (r.type === '收入') assetIncome += r.amount;
-                else if (r.type === '支出') assetExpense += r.amount;
+                const direction = balanceDirection(r);
+                if (direction === "收入") assetIncome += r.amount;
+                else if (direction === "支出") assetExpense += r.amount;
             }
             const totalAssets = assetIncome - assetExpense;
 
@@ -1017,6 +1036,7 @@ body{background:#d7e8e4 url("data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAikAA
 
         // 月度趋势数据（过滤自担）
         function buildMonthlyTrend(records, endYear, endMonth, windowSize) {
+            records = (records || []).filter(record => !accountAdjustment(record));
             windowSize = windowSize || 12;
             if (!records || records.length === 0) return [];
 
@@ -1293,7 +1313,7 @@ body{background:#d7e8e4 url("data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAikAA
             const dot = document.getElementById('statusDot');
             const txt = document.getElementById('statusText');
             dot.className = 'dot success';
-            txt.textContent = '✅ 共 ' + (records ? records.length : 0) + ' 条记录，本月 ' + (stats.recordCount || 0) + ' 条';
+            txt.textContent = '✅ 共 ' + (records ? records.filter(record => !accountAdjustment(record)).length : 0) + ' 条记录，本月 ' + (stats.recordCount || 0) + ' 条';
         }
 
         async function loadData() {
