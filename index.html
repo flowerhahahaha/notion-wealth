@@ -556,7 +556,7 @@ body{background:#d7e8e4 url("data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAikAA
             <div class="stat-card">
                 <div class="stat-label">本月可支出</div>
                 <div class="stat-value neutral" id="monthAvailable">--</div>
-                <div class="stat-sub">月总收入 -500-工资*10%</div>
+                <div class="stat-sub"><span id="budgetFormulaText"></span></div>
             </div>
             <div class="stat-card">
                 <div class="stat-label">本月支出</div>
@@ -681,8 +681,9 @@ body{background:#d7e8e4 url("data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAikAA
 
     <script>
         const API_URL = '/api/notion';
-        const MONTHLY_SAVING_GOAL = 500 ;
-        const FIXED_RATE = 0.10;
+        // ========== 预算设置 ==========
+        const 固定预留金额 = 500; // 单位：元
+        const 收入预留百分比 = 30; // 10 表示 10%
 
         // 缓存全部记录，切换月份时不用重新请求接口
         let allRecords = [];
@@ -1008,7 +1009,7 @@ body{background:#d7e8e4 url("data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAikAA
                 }
             }
 
-            const monthAvailable = monthIncome - MONTHLY_SAVING_GOAL - monthIncome * FIXED_RATE;
+            const monthAvailable = monthIncome - 固定预留金额 - monthIncome * (收入预留百分比 / 100);
             const monthBalance = monthAvailable - monthExpense;
 
             // 在 processRecords 中调用 失败消费
@@ -1091,6 +1092,7 @@ body{background:#d7e8e4 url("data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAikAA
         }
 
         function renderStats(s) {
+            document.getElementById('budgetFormulaText').textContent = '本月收入 − ' + 固定预留金额 + ' − 本月收入 × ' + 收入预留百分比 + '%';
             document.getElementById('totalAssets').textContent = '¥' + s.totalAssets.toFixed(0);
             document.getElementById('monthIncome').textContent = '¥' + s.monthIncome.toFixed(0);
             document.getElementById('monthAvailable').textContent = '¥' + s.monthAvailable.toFixed(0);
@@ -1284,7 +1286,7 @@ body{background:#d7e8e4 url("data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAikAA
                 '</strong></div><div><small>可支出额度</small><strong>' + (stats.recordCount ? moneyLabel(budget) : '—') + '</strong></div></div>' +
                 (used===null ? '' : '<div class="budget-scale" aria-hidden="true"><span style="width:' + Math.min(100,used) +
                 '%"></span></div><p class="budget-basis">已用额度 ' + Math.round(used) + '%</p>') +
-                '<p class="budget-basis">额度按本月收入减 ¥500，再减本月收入的 10% 计算。</p>';
+                '<p class="budget-basis">额度按本月收入减 ¥' + 固定预留金额 + '，再减本月收入的 ' + 收入预留百分比 + '% 计算。</p>';
         }
         document.querySelectorAll('[data-spend]').forEach(button=>button.addEventListener('click',()=>{
             spendingView=button.dataset.spend;
